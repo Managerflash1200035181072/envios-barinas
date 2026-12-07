@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -25,8 +26,8 @@ SECRET_KEY = 'django-insecure-qp7$umd&)wdv+mcys7c*f_n1!27z$@g26*o298z*rmpku9y=#d
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-# Hosts permitidos para desarrollo local y acceso desde la red local.
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', '192.168.0.109']
+# Hosts permitidos para desarrollo local.
+ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
 
 # Application definition
@@ -38,12 +39,21 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    # Librerías de la API REST
+    'rest_framework',          # Django REST Framework (CRUD de las Apps)
+    'rest_framework_simplejwt',  # Autenticación mediante tokens JWT
+    'corsheaders',             # Cabeceras CORS para el frontend Vite
+    'drf_spectacular',         # Documentación OpenAPI (Swagger)
+    # Aplicaciones del proyecto
     'accounts',  # Módulo de autenticación y roles
+    'envios',    # Módulo de gestión de envíos (núcleo del negocio)
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    # CorsMiddleware debe ir lo más alto posible y antes de CommonMiddleware
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -133,3 +143,69 @@ LOGIN_REDIRECT_URL = '/'
 
 # URL de redirección tras cierre de sesión
 LOGOUT_REDIRECT_URL = '/'
+
+# ============================================================================
+# Configuración de la API REST (Django REST Framework)
+# ============================================================================
+REST_FRAMEWORK = {
+    # El frontend se autentica con JWT; se mantiene la sesión para el navegador
+    # y la API navegable (Swagger / DRF Browsable API).
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ),
+    # Por defecto, cualquier endpoint exige autenticación. Las vistas públicas
+    # (registro, login y rastreo) lo sobrescriben con AllowAny.
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',
+    ),
+    # Esquema usado para generar la documentación OpenAPI.
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
+    # Paginación estándar de los listados.
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 20,
+    # Búsqueda y ordenamiento por query params (?search=...&ordering=...).
+    'DEFAULT_FILTER_BACKENDS': (
+        'rest_framework.filters.OrderingFilter',
+        'rest_framework.filters.SearchFilter',
+    ),
+}
+
+# ============================================================================
+# Configuración de SimpleJWT (tiempos de vida de los tokens)
+# ============================================================================
+SIMPLE_JWT = {
+    # El token de acceso es de corta duración y se renueva con el refresh.
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'AUTH_HEADER_TYPES': ('Bearer',),
+    'ROTATE_REFRESH_TOKENS': False,
+    'BLACKLIST_AFTER_ROTATION': False,
+}
+
+# ============================================================================
+# CORS: origen permitido para el frontend Vite en desarrollo
+# ============================================================================
+CORS_ALLOWED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
+# Orígenes de confianza para peticiones con CSRF desde el frontend.
+CSRF_TRUSTED_ORIGINS = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+]
+
+# ============================================================================
+# Documentación de la API (drf-spectacular)
+# ============================================================================
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'SGAB API',
+    'DESCRIPTION': (
+        'API REST del Sistema de Gestión de Envíos de Artículos en Barinas. '
+        'Incluye autenticación JWT, gestión de envíos, tarifas y rastreo público.'
+    ),
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+}

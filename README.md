@@ -23,7 +23,7 @@ Fuera del alcance: pasarelas de pago en línea, facturación electrónica, reemb
 
 Justificación: la gestión actual en Barinas se realiza de forma manual o con herramientas dispersas (llamadas, WhatsApp, papel, hojas de cálculo), lo que provoca pérdida de información, falta de trazabilidad, errores en la asignación de repartidores, cálculo inconsistente de tarifas y ausencia de reportes confiables. El sistema digitalizará y centralizará la operación, dará transparencia al cliente, optimizará la logística y aportará al desarrollo tecnológico local de Barinas.
 
-Arquitectura cliente-servidor. El backend expone vistas renderizadas con plantillas de Django. El frontend con Vite queda como base limpia para futuras integraciones; en esta entrega todavía no consume una API. La base de datos es SQLite.
+Arquitectura cliente-servidor. El backend expone una API REST con Django Rest Framework y, además, vistas renderizadas con plantillas de Django. El frontend con Vite consume la API mediante autenticación JWT. La base de datos es SQLite.
 
 Actores: empresas de mensajería y encomiendas locales, emprendedores y pequeños comercios, clientes finales (remitentes y destinatarios), repartidores/mensajeros, administradores y personal operativo.
 
@@ -46,13 +46,14 @@ Módulo `accounts` - autenticación y roles (implementado en esta entrega):
 - Vistas: registro, login, logout, home pública y paneles por rol.
 - Decoradores `@login_required` y `requiere_rol` para proteger las vistas según el rol.
 
-Módulo `envios` - núcleo del negocio (pendiente por desarrollar en próximas entregas):
-- Modelará Envio, HistorialEstado y Tarifa.
-- Incluirá creación de envíos, asignación de repartidores, rastreo público por código (basado en el historial de estados del paquete, sin geolocalización GPS), actualización de estados, tarifas y reportes.
+Módulo `envios` - núcleo del negocio (implementado en esta entrega mediante API REST):
+- Modela Envio, HistorialEstado y Tarifa.
+- Incluye creación de envíos, asignación de repartidores, rastreo público por código (basado en el historial de estados del paquete, sin geolocalización GPS), actualización de estados, tarifas y reportes.
+- Expone un CRUD con Django Rest Framework, permisos por rol y documentación OpenAPI.
 
 Módulo `core` - configuración central del proyecto (settings y URLs principales).
 
-Módulo `frontend` - base limpia de Vite, preparada para futuras integraciones de interfaz de usuario dinámica.
+Módulo `frontend` - SPA con Vite que consume la API REST de Django mediante JWT.
 
 ### Equivalencia de roles
 
@@ -67,7 +68,85 @@ La nomenclatura del dominio del proyecto se mantiene y se relaciona con los role
 
 ### 5. Punto de Inflexión: Codificación (Coding)
 
-A partir de aquí comienza la construcción del código fuente, la dockerización, la configuración de roles y el despliegue del entorno de desarrollo. En esta primera entrega se implementa únicamente el módulo `accounts` (registro, inicio de sesión y roles); el módulo `envios` se desarrollará en la siguiente entrega.
+A partir de aquí comienza la construcción del código fuente, la dockerización, la configuración de roles y el despliegue del entorno de desarrollo. La primera entrega implementó el módulo `accounts` (registro, inicio de sesión y roles); la segunda entrega implementa el módulo `envios` como API REST con DRF y el frontend Vite que la consume.
+
+## Módulo II - Apps, APIs REST y Frontend (Actividad 2)
+
+Esta sección documenta el contenido de la infografía de la Actividad 2: las Apps de Django, sus endpoints REST, la lógica que contienen y la seguridad aplicada.
+
+### A. Apps, endpoints y seguridad (base para la infografía)
+
+| App | Responsabilidad | Endpoints principales | Seguridad |
+|---|---|---|---|
+| `accounts` | Registro, autenticación, roles y listado de repartidores. | `/api/auth/...` | Registro/token públicos; perfil autenticado; repartidores solo Admin. |
+| `envios` | Núcleo del negocio: envíos, historial, tarifas, rastreo y reportes. | `/api/envios/...`, `/api/tarifas/...`, `/api/reportes/...` | Filtrado por rol, permisos por objeto y rastreo público sin datos personales. |
+| `core` | Configuración del proyecto, rutas y documentación de la API. | `/api/schema/`, `/api/docs/` | Documentación pública en desarrollo. |
+
+Endpoints de la API:
+
+| Método | Ruta | Descripción | Permiso |
+|---|---|---|---|
+| POST | `/api/auth/register/` | Registrar un cliente. | Público |
+| POST | `/api/auth/token/` | Obtener `access` y `refresh` (JWT). | Público |
+| POST | `/api/auth/token/refresh/` | Renovar el token de acceso. | Público |
+| GET | `/api/auth/me/` | Perfil y roles del usuario autenticado. | Autenticado |
+| GET | `/api/auth/repartidores/` | Listar repartidores activos. | Administrador |
+| GET | `/api/envios/` | Listar envíos (filtrados según el rol). | Autenticado |
+| POST | `/api/envios/` | Registrar un envío. | Cliente/Administrador |
+| GET | `/api/envios/{id}/` | Detalle de un envío. | Dueño/Repartidor asignado/Admin |
+| PUT/PATCH | `/api/envios/{id}/` | Editar un envío. | Dueño/Administrador |
+| DELETE | `/api/envios/{id}/` | Eliminar un envío. | Dueño/Administrador |
+| GET | `/api/envios/{id}/historial/` | Historial de estados. | Dueño/Repartidor asignado/Admin |
+| POST | `/api/envios/{id}/asignar/` | Asignar un repartidor. | Administrador |
+| POST | `/api/envios/{id}/estado/` | Cambiar el estado del envío. | Administrador/Repartidor |
+| GET | `/api/envios/rastreo/{codigo}/` | Rastreo público por código. | Público |
+| GET | `/api/tarifas/` | Listar tarifas. | Autenticado |
+| POST/PUT/PATCH/DELETE | `/api/tarifas/...` | Gestionar tarifas. | Administrador |
+| GET | `/api/reportes/resumen/` | Resumen operativo del sistema. | Administrador |
+| GET | `/api/schema/` | Esquema OpenAPI. | Público |
+| GET | `/api/docs/` | Documentación Swagger UI. | Público |
+
+### B. Desarrollo con Django Rest Framework y seguridad
+
+- **Django Rest Framework:** serializers, `ModelViewSet`, router y acciones personalizadas (`asignar`, `estado`, `historial`).
+- **Autenticación JWT (SimpleJWT):** `access` de 60 minutos y `refresh` de 7 días. El frontend envía `Authorization: Bearer <access>` y renueva con el refresh.
+- **Permisos por rol:** Administrador (todo), Cliente (solo sus envíos), Repartidor (solo los asignados) y Visitante (solo rastreo).
+- **Permisos por objeto:** `envios/permissions.py` valida dueño/asignación/administrador.
+- **CORS:** `django-cors-headers` habilitado únicamente para `http://localhost:5173` y `http://127.0.0.1:5173`.
+- **Historial automático:** cada creación, asignación y cambio de estado registra una entrada en `HistorialEstado`.
+- **Cálculo de tarifas:** el costo se calcula como `precio_base + precio_por_kg * peso` según la tarifa activa del tipo de servicio.
+- **Documentación de la API:** `drf-spectacular` genera OpenAPI en `/api/schema/` y Swagger en `/api/docs/`.
+- **Rastreo público:** expone estado e historial sin datos personales (sin teléfonos ni direcciones).
+
+### C. Frontend con Vite
+
+El frontend (`frontend/`) es una SPA en JavaScript que consume la API:
+
+- `frontend/src/api.js`: cliente HTTP con manejo de JWT (guardado, envío y renovación automática ante un 401).
+- `frontend/src/main.js`: vistas de login/registro, rastreo público y paneles por rol (cliente, repartidor y administrador).
+- `frontend/src/style.css`: mismo sistema de diseño que el backend (tema Teal + Coral y modo claro/oscuro).
+- Cliente: registra envíos, los lista y consulta su historial.
+- Repartidor: consulta los envíos asignados y actualiza su estado.
+- Administrador: resumen operativo, filtro por estado, asignación de repartidores y gestión de tarifas.
+- Visitante: rastreo público por código sin iniciar sesión.
+
+### Ejemplo de uso con JWT (curl)
+
+```bash
+# 1. Obtener los tokens
+curl -X POST http://localhost:8000/api/auth/token/ \
+  -H "Content-Type: application/json" \
+  -d '{"username": "cliente1", "password": "ClaveSegura123"}'
+
+# 2. Consultar el perfil con el access token
+curl http://localhost:8000/api/auth/me/ \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+# 3. Rastreo público (sin token)
+curl http://localhost:8000/api/envios/rastreo/ABCD123456/
+```
+
+Para que el costo de los envíos se calcule, debe existir una **tarifa activa** del tipo de servicio (se crea desde `/admin/` o por la API como administrador).
 
 ## Puesta en marcha
 
@@ -124,9 +203,12 @@ El correo electrónico es opcional. Este usuario puede entrar a Django Admin y t
 | Panel administrativo propio | <http://localhost:8000/admin-panel/> |
 | Panel Cliente | <http://localhost:8000/cliente/> |
 | Panel Repartidor | <http://localhost:8000/repartidor/> |
-| Frontend Vite (opcional) | <http://localhost:5173/> |
+| API REST (raíz) | <http://localhost:8000/api/> |
+| Documentación Swagger | <http://localhost:8000/api/docs/> |
+| Esquema OpenAPI | <http://localhost:8000/api/schema/> |
+| Frontend Vite (SPA) | <http://localhost:5173/> |
 
-Los paneles `/cliente/`, `/repartidor/` y `/admin-panel/` requieren sesión y el rol correspondiente. El frontend de Vite es una base de trabajo y todavía no consume la API de Django; la aplicación funcional de esta entrega se encuentra en <http://localhost:8000/>.
+Los paneles `/cliente/`, `/repartidor/` y `/admin-panel/` requieren sesión y el rol correspondiente. El frontend de Vite (<http://localhost:5173/>) consume la API REST y ofrece inicio de sesión, paneles por rol y rastreo público.
 
 ### 6. Verificación rápida
 
@@ -178,3 +260,14 @@ Para probar un rol, entra a <http://localhost:8000/admin/>, abre el usuario y a�
 | B.6. App de registro e inicio de sesión | `backend/accounts/` con vistas, formularios, URLs y plantillas de registro, login y logout. |
 | B.7. Django Admin configurado | `backend/accounts/admin.py` con administración personalizada de usuarios y grupos/roles. |
 | B.8. Vistas por roles | Home público, paneles de Cliente, Repartidor y Administrador, protegidos con `@login_required` y `requiere_rol`. |
+
+## Cumplimiento de las actividades de la Actividad 2 (A, B, C)
+
+| Actividad | Evidencia |
+|---|---|
+| A. Infografía de Apps y APIs | Contenido textual en la sección "Módulo II - Apps, APIs REST y Frontend": Apps, endpoints, métodos, seguridad y documentación. La infografía gráfica se entrega aparte. |
+| B. Apps desarrolladas con DRF | `backend/envios/` (modelos, serializers, permisos, vistas, rutas, admin, migración) y `backend/accounts/api_views.py`, `api_urls.py` y `serializers.py`. |
+| B. Seguridad de la API | Autenticación JWT, permisos por rol y por objeto, CORS restringido al frontend y rastreo público sin datos personales. |
+| B. Documentación de la API | `drf-spectacular` con `/api/schema/` (OpenAPI) y `/api/docs/` (Swagger). |
+| C. Frontend Vite | `frontend/src/api.js`, `frontend/src/main.js` y `frontend/src/style.css` consumen la API y reutilizan el sistema de diseño del backend. |
+| Código debidamente comentado | Docstrings y comentarios en español en modelos, serializers, vistas, permisos, rutas, admin y en todo el frontend. |
