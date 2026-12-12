@@ -120,9 +120,22 @@ class Envio(models.Model):
         help_text='Ej.: 30x20x10 cm',
     )
 
-    # Direcciones de origen y destino.
+    # Direcciones de origen y destino (texto legible para el usuario).
     direccion_origen = models.CharField(max_length=200)
     direccion_destino = models.CharField(max_length=200)
+    # Coordenadas opcionales para mostrar los puntos en el mapa (Leaflet/OSM).
+    origen_lat = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    origen_lng = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    destino_lat = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
+    destino_lng = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True
+    )
 
     # Clasificación, estado y pago del envío.
     tipo_servicio = models.CharField(

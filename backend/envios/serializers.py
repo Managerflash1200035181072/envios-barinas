@@ -92,7 +92,11 @@ class EnvioSerializer(serializers.ModelSerializer):
             'peso_kg',
             'dimensiones',
             'direccion_origen',
+            'origen_lat',
+            'origen_lng',
             'direccion_destino',
+            'destino_lat',
+            'destino_lng',
             'tipo_servicio',
             'tipo_servicio_display',
             'estado',
@@ -134,6 +138,27 @@ class EnvioSerializer(serializers.ModelSerializer):
         if tipo:
             return Tarifa.objects.filter(tipo_servicio=tipo, activo=True).first()
         return None
+
+    def _validar_coordenadas(self, attrs, lat_key, lng_key, nombre):
+        """Valida que lat/lng vengan en par y dentro de rangos geográficos válidos."""
+        lat = attrs.get(lat_key, getattr(self.instance, lat_key, None))
+        lng = attrs.get(lng_key, getattr(self.instance, lng_key, None))
+        # Si el campo viene en la petición, se exige el par completo.
+        if lat_key in attrs or lng_key in attrs:
+            if (lat is None) != (lng is None):
+                raise serializers.ValidationError(
+                    {lat_key: f'Debes indicar latitud y longitud de {nombre} juntas.'}
+                )
+        if lat is not None and not (-90 <= float(lat) <= 90):
+            raise serializers.ValidationError({lat_key: 'Latitud fuera de rango (-90 a 90).'})
+        if lng is not None and not (-180 <= float(lng) <= 180):
+            raise serializers.ValidationError({lng_key: 'Longitud fuera de rango (-180 a 180).'})
+
+    def validate(self, attrs):
+        """Valida coordenadas de origen y destino cuando se envían."""
+        self._validar_coordenadas(attrs, 'origen_lat', 'origen_lng', 'origen')
+        self._validar_coordenadas(attrs, 'destino_lat', 'destino_lng', 'destino')
+        return attrs
 
     def create(self, validated_data):
         """Asigna la tarifa correspondiente antes de crear el envío."""

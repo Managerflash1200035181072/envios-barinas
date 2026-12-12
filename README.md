@@ -124,10 +124,11 @@ El frontend (`frontend/`) es una SPA en JavaScript que consume la API:
 
 - `frontend/src/api.js`: cliente HTTP con manejo de JWT (guardado, envío y renovación automática ante un 401).
 - `frontend/src/main.js`: vistas de login/registro, rastreo público y paneles por rol (cliente, repartidor y administrador).
+- `frontend/src/mapa.js`: selector de direcciones y mapa con Leaflet + OpenStreetMap + Nominatim (sugerencias dentro de Barinas).
 - `frontend/src/style.css`: mismo sistema de diseño que el backend (tema Teal + Coral y modo claro/oscuro).
-- Cliente: registra envíos, los lista y consulta su historial.
-- Repartidor: consulta los envíos asignados y actualiza su estado.
-- Administrador: resumen operativo, filtro por estado, asignación de repartidores y gestión de tarifas.
+- Cliente: registra envíos (origen/destino con sugerencias y mapa), los lista, consulta su historial y puede cancelar sus envíos pendientes.
+- Repartidor: consulta los envíos asignados, actualiza su estado y ve origen/destino en el mapa.
+- Administrador: resumen operativo, filtro por estado, asignación de repartidores, gestión de tarifas y mapa del envío.
 - Visitante: rastreo público por código sin iniciar sesión.
 
 ### Ejemplo de uso con JWT (curl)

@@ -4,6 +4,7 @@
 
 import './style.css'
 import api, { getUsuario } from './api.js'
+import { crearMapaLectura, crearSelectorMapa, destruirMapas } from './mapa.js'
 
 // Elemento raíz de la aplicación.
 const app = document.querySelector('#app')
@@ -15,6 +16,8 @@ const state = {
   repartidores: [],
   // Controla si el formulario de registro de envíos está visible.
   mostrarFormEnvio: false,
+  // Borrador del formulario de envío para no perder datos al re-renderizar.
+  nuevoEnvioDraft: null,
 }
 
 // Catálogos usados en los formularios y filtros.
@@ -141,6 +144,8 @@ function navVisitante() {
 }
 
 function renderShell(contenido) {
+  // Limpia mapas previos antes de reemplazar el DOM.
+  destruirMapas()
   app.innerHTML = `
     <nav class="navbar">
       <div class="nav-container">
@@ -318,30 +323,49 @@ function bloqueResumen(resumen) {
   `
 }
 
+function campoDireccion(nombre, etiqueta, borrador) {
+  const texto = escapar(borrador?.[nombre] || '')
+  const lat = escapar(borrador?.[`${nombre.replace('direccion_', '')}_lat`] || '')
+  const lng = escapar(borrador?.[`${nombre.replace('direccion_', '')}_lng`] || '')
+  return `
+    <div class="form-group">
+      <label for="${nombre}">${etiqueta}</label>
+      <input id="${nombre}" name="${nombre}" type="text" required autocomplete="off"
+        placeholder="Busca una dirección en Barinas" value="${texto}">
+      <input type="hidden" name="${nombre.replace('direccion_', '')}_lat" id="${nombre}_lat" value="${lat}">
+      <input type="hidden" name="${nombre.replace('direccion_', '')}_lng" id="${nombre}_lng" value="${lng}">
+      <ul class="sugerencias-lista" id="${nombre}-sugerencias"></ul>
+      <p class="mapa-ayuda" id="${nombre}-estado">Escribe para ver sugerencias o haz clic en el mapa.</p>
+      <div class="mapa-envio" id="${nombre}-mapa"></div>
+    </div>
+  `
+}
+
 function bloqueNuevoEnvio() {
+  const d = state.nuevoEnvioDraft || {}
   const formulario = `
       <form data-form="nuevo-envio">
         <div class="grid-2">
-          <div class="form-group"><label>Remitente</label><input name="remitente_nombre" type="text" required></div>
-          <div class="form-group"><label>Teléfono del remitente</label><input name="remitente_telefono" type="tel"></div>
-          <div class="form-group"><label>Destinatario</label><input name="destinatario_nombre" type="text" required></div>
-          <div class="form-group"><label>Teléfono del destinatario</label><input name="destinatario_telefono" type="tel"></div>
+          <div class="form-group"><label>Remitente</label><input name="remitente_nombre" type="text" required value="${escapar(d.remitente_nombre || '')}"></div>
+          <div class="form-group"><label>Teléfono del remitente</label><input name="remitente_telefono" type="tel" value="${escapar(d.remitente_telefono || '')}"></div>
+          <div class="form-group"><label>Destinatario</label><input name="destinatario_nombre" type="text" required value="${escapar(d.destinatario_nombre || '')}"></div>
+          <div class="form-group"><label>Teléfono del destinatario</label><input name="destinatario_telefono" type="tel" value="${escapar(d.destinatario_telefono || '')}"></div>
         </div>
         <div class="form-group">
           <label>Artículo</label>
-          <input name="articulo" type="text" required placeholder="Descripción del artículo">
+          <input name="articulo" type="text" required placeholder="Descripción del artículo" value="${escapar(d.articulo || '')}">
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Peso (kg)</label><input name="peso_kg" type="number" min="0.01" step="0.01" value="1.00" required></div>
-          <div class="form-group"><label>Dimensiones</label><input name="dimensiones" type="text" placeholder="Ej.: 30x20x10 cm"></div>
+          <div class="form-group"><label>Peso (kg)</label><input name="peso_kg" type="number" min="0.01" step="0.01" value="${escapar(d.peso_kg || '1.00')}" required></div>
+          <div class="form-group"><label>Dimensiones</label><input name="dimensiones" type="text" placeholder="Ej.: 30x20x10 cm" value="${escapar(d.dimensiones || '')}"></div>
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Dirección de origen</label><input name="direccion_origen" type="text" required></div>
-          <div class="form-group"><label>Dirección de destino</label><input name="direccion_destino" type="text" required></div>
+          ${campoDireccion('direccion_origen', 'Dirección de origen', d)}
+          ${campoDireccion('direccion_destino', 'Dirección de destino', d)}
         </div>
         <div class="grid-2">
-          <div class="form-group"><label>Tipo de servicio</label><select name="tipo_servicio">${opciones(TIPOS)}</select></div>
-          <div class="form-group"><label>Estado de pago</label><select name="estado_pago">${opciones(PAGOS)}</select></div>
+          <div class="form-group"><label>Tipo de servicio</label><select name="tipo_servicio">${opciones(TIPOS, d.tipo_servicio || '')}</select></div>
+          <div class="form-group"><label>Estado de pago</label><select name="estado_pago">${opciones(PAGOS, d.estado_pago || '')}</select></div>
         </div>
         <button class="btn btn-primary" type="submit">Registrar envío</button>
       </form>
@@ -410,9 +434,29 @@ function tarjetaEnvio(envio, { admin, repartidor, cliente }) {
       </div>
     `
   }
-  if (cliente && !admin && !repartidor && envio.estado === 'pendiente') {
+  if (cliente && envio.estado === 'pendiente') {
+    acciones += `<div class="envio-actions-row"><button type="button" class="btn btn-secondary" data-accion="cancelar-envio" data-id="${envio.id}">Cancelar envío</button></div>`
+  }
+
+  if (admin) {
     acciones += `<div class="envio-actions-row"><button type="button" class="btn btn-secondary" data-accion="eliminar-envio" data-id="${envio.id}">Eliminar</button></div>`
   }
+
+  const tieneCoords =
+    (envio.origen_lat && envio.origen_lng) || (envio.destino_lat && envio.destino_lng)
+
+  const bloqueMapa = `
+      <details class="envio-historial envio-mapa-detalle" data-mapa-id="${envio.id}">
+        <summary>Ver mapa</summary>
+        <div class="mapa-leyenda">
+          <span><i class="mapa-dot" style="--dot:#0f766e"></i>Origen</span>
+          <span><i class="mapa-dot" style="--dot:#f9735b"></i>Destino</span>
+        </div>
+        <p class="mapa-direcciones"><strong>Origen:</strong> ${escapar(envio.direccion_origen || '-')}</p>
+        <p class="mapa-direcciones"><strong>Destino:</strong> ${escapar(envio.direccion_destino || '-')}</p>
+        ${tieneCoords ? `<div class="mapa-envio" id="mapa-envio-${envio.id}"></div>` : '<p class="mapa-ayuda">Sin ubicación en mapa para este envío.</p>'}
+      </details>
+  `
 
   return `
     <article class="envio-card">
@@ -427,6 +471,7 @@ function tarjetaEnvio(envio, { admin, repartidor, cliente }) {
         <div><dt>Costo</dt><dd>${envio.costo ? `Bs. ${escapar(envio.costo)}` : 'Por calcular'}</dd></div>
         <div><dt>Repartidor</dt><dd>${envio.repartidor ? escapar(envio.repartidor.username) : 'Sin asignar'}</dd></div>
       </dl>
+      ${bloqueMapa}
       <details class="envio-historial">
         <summary>Historial de estados</summary>
         <ul>${historial || '<li>Sin registros aún.</li>'}</ul>
@@ -438,8 +483,13 @@ function tarjetaEnvio(envio, { admin, repartidor, cliente }) {
 
 function bloqueEnvios(envios, { admin, repartidor, cliente }) {
   const titulo = admin ? 'Todos los envíos' : repartidor ? 'Envíos asignados' : 'Mis envíos'
+  const subtitulo = admin
+    ? `${envios.length} envío(s) encontrado(s).`
+    : repartidor
+      ? 'Estos son los envíos que tienes asignados.'
+      : 'Aquí puedes consultar y gestionar tus envíos.'
 
-  const filtro = admin
+  const filtros = admin
     ? `
       <div class="filtro-bar">
         <label for="filtro-estado">Filtrar por estado</label>
@@ -453,16 +503,22 @@ function bloqueEnvios(envios, { admin, repartidor, cliente }) {
     ? envios
         .map((envio) => tarjetaEnvio(envio, { admin, repartidor, cliente }))
         .join('')
+    : ''
+
+  const vacio = state.filtroEstado
+    ? '<div class="empty-state"><p class="empty-state-text">Sin resultados</p><p>No hay envíos para este filtro. <button type="button" class="link-button" data-accion="limpiar-filtro">Ver todos</button></p></div>'
     : `<div class="empty-state"><p class="empty-state-text">Sin envíos</p><p>No hay envíos para mostrar todavía.</p></div>`
 
   return `
     <section class="card">
       <div class="card-header">
         <h2>${titulo}</h2>
-        <p>${envios.length} envío(s) encontrado(s).</p>
+        <p>${subtitulo}</p>
       </div>
-      ${filtro}
-      <div class="envio-list">${tarjetas}</div>
+      ${filtros}
+      <div class="envios-lista">
+        ${envios.length ? tarjetas : vacio}
+      </div>
     </section>
   `
 }
@@ -575,6 +631,55 @@ async function mostrarDashboard() {
   if (admin) contenido += bloqueTarifas(tarifas)
 
   renderShell(contenido)
+  inicializarMapas(envios)
+}
+
+// ---------------------------------------------------------------------------
+// Mapas (inicialización tras renderizar el dashboard)
+// ---------------------------------------------------------------------------
+function leerBorradorEnvio() {
+  const form = document.querySelector('form[data-form="nuevo-envio"]')
+  if (!form) return
+  state.nuevoEnvioDraft = Object.fromEntries(new FormData(form).entries())
+}
+
+function inicializarMapas(envios) {
+  // Destruye instancias previas de Leaflet antes de crear nuevas.
+  destruirMapas()
+
+  // Selector de origen/destino en el formulario de registro.
+  const form = document.querySelector('form[data-form="nuevo-envio"]')
+  if (form) {
+    ;[
+      { prefijo: 'direccion_origen' },
+      { prefijo: 'direccion_destino' },
+    ].forEach(({ prefijo }) => {
+      crearSelectorMapa({
+        input: document.querySelector(`#${prefijo}`),
+        latInput: document.querySelector(`#${prefijo}_lat`),
+        lngInput: document.querySelector(`#${prefijo}_lng`),
+        sugerencias: document.querySelector(`#${prefijo}-sugerencias`),
+        mapaContenedor: document.querySelector(`#${prefijo}-mapa`),
+        estado: document.querySelector(`#${prefijo}-estado`),
+      })
+    })
+    // Guarda borrador al escribir para conservarlo entre re-renders.
+    form.addEventListener('input', leerBorradorEnvio)
+  }
+
+  // Mapas de solo lectura en cada tarjeta (se inicializan al abrir el detalle).
+  document.querySelectorAll('[data-mapa-id]').forEach((detalle) => {
+    const id = Number(detalle.dataset.mapaId)
+    const envio = envios.find((e) => e.id === id)
+    if (!envio) return
+    detalle.addEventListener('toggle', () => {
+      if (!detalle.open) return
+      const contenedor = document.querySelector(`#mapa-envio-${id}`)
+      if (!contenedor || contenedor.dataset.mapaListo) return
+      contenedor.dataset.mapaListo = '1'
+      crearMapaLectura(contenedor, envio)
+    })
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -625,6 +730,8 @@ async function manejarAccion(elemento) {
     }
 
     if (accion === 'toggle-nuevo-envio') {
+      // Conserva lo escrito antes de colapsar/expandir el formulario.
+      leerBorradorEnvio()
       state.mostrarFormEnvio = !state.mostrarFormEnvio
       await mostrarDashboard()
       return
@@ -634,6 +741,20 @@ async function manejarAccion(elemento) {
       const selector = document.querySelector('#filtro-estado')
       state.filtroEstado = selector ? selector.value : ''
       await mostrarDashboard()
+      return
+    }
+
+    if (accion === 'limpiar-filtro') {
+      state.filtroEstado = ''
+      await mostrarDashboard()
+      return
+    }
+
+    if (accion === 'cancelar-envio') {
+      if (!window.confirm('¿Cancelar este envío? Esta acción no se puede deshacer.')) return
+      await api.cancelarEnvio(id)
+      await mostrarDashboard()
+      mensaje('Envío cancelado correctamente.', 'success')
       return
     }
 
@@ -713,9 +834,15 @@ async function manejarFormulario(form) {
     }
 
     if (tipo === 'nuevo-envio') {
+      // Las coordenadas son opcionales: si están vacías no se envían.
+      ;['origen_lat', 'origen_lng', 'destino_lat', 'destino_lng'].forEach((k) => {
+        if (datos[k] === '') delete datos[k]
+      })
       await api.crearEnvio(datos)
-      // Se colapsa el formulario tras registrar para mantener el panel limpio.
+      // Se colapsa el formulario y se limpia el filtro para que el nuevo envío sea visible.
       state.mostrarFormEnvio = false
+      state.nuevoEnvioDraft = null
+      state.filtroEstado = ''
       await mostrarDashboard()
       mensaje('Envío registrado correctamente.', 'success')
       return

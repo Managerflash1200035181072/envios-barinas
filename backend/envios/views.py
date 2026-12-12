@@ -76,6 +76,46 @@ class EnvioViewSet(viewsets.ModelViewSet):
             usuario=self.request.user,
         )
 
+    def destroy(self, request, *args, **kwargs):
+        """Solo un administrador puede eliminar envíos (no se pierde el historial)."""
+        if not es_administrador(request.user):
+            return Response(
+                {'detail': 'Solo un administrador puede eliminar envíos.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().destroy(request, *args, **kwargs)
+
+    @action(detail=True, methods=['post'])
+    def cancelar(self, request, pk=None):
+        """Cancela un envío propio (cliente) o cualquiera (administrador)."""
+        envio = self.get_object()
+        user = request.user
+
+        # El repartidor asignado puede verlo, pero no cancelarlo.
+        if not es_administrador(user) and envio.cliente_id != user.id:
+            return Response(
+                {'detail': 'No tienes permiso para cancelar este envío.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if envio.estado != EstadoEnvio.PENDIENTE:
+            return Response(
+                {'detail': 'Solo se puede cancelar un envío pendiente.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        envio.estado = EstadoEnvio.CANCELADO
+        envio.save()
+        HistorialEstado.objects.create(
+            envio=envio,
+            estado=envio.estado,
+            comentario='Envío cancelado.',
+            usuario=user,
+        )
+        return Response(
+            EnvioSerializer(envio, context={'request': request}).data
+        )
+
     @action(detail=True, methods=['get'])
     def historial(self, request, pk=None):
         """Devuelve el historial de estados del envío."""

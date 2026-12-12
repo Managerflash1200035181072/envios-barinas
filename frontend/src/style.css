@@ -909,7 +909,112 @@ textarea::placeholder {
 }
 
 /* ==========================================================================
-   15. Tablas
+   15. Mapas y autocompletado de direcciones (Leaflet / OSM)
+   ========================================================================== */
+.sugerencias-lista {
+    list-style: none;
+    margin: 0.35rem 0 0;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.sugerencias-lista:empty {
+    display: none;
+}
+
+.sugerencia-item {
+    display: block;
+    width: 100%;
+    padding: 0.65rem 0.8rem;
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+    background: transparent;
+    color: var(--color-text);
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.sugerencia-item:hover,
+.sugerencia-item:focus {
+    background: var(--color-primary-soft);
+    color: var(--color-primary-soft-text);
+    outline: none;
+}
+
+.sugerencia-vacia {
+    padding: 0.7rem 0.8rem;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.mapa-ayuda {
+    margin-top: 0.35rem;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+}
+
+.mapa-envio {
+    height: 280px;
+    margin-top: 0.6rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    background: var(--color-surface-2);
+}
+
+.envio-mapa-detalle .mapa-envio {
+    height: 240px;
+}
+
+.mapa-leyenda {
+    display: flex;
+    gap: 1rem;
+    margin: 0.4rem 0;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+}
+
+.mapa-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 0.35rem;
+    border-radius: 50%;
+    background: var(--dot, var(--color-primary));
+    vertical-align: middle;
+}
+
+.mapa-direcciones {
+    margin: 0.2rem 0;
+    color: var(--color-text-secondary);
+    font-size: 0.85rem;
+}
+
+.mapa-marcador-wrapper {
+    background: transparent;
+    border: 0;
+}
+
+.mapa-marcador {
+    display: block;
+    width: 18px;
+    height: 18px;
+    background: var(--marcador-color, #0f766e);
+    border: 3px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    box-shadow: var(--shadow-md);
+    transform: rotate(-45deg);
+}
+
+/* ==========================================================================
+   16. Tablas
    ========================================================================== */
 .table-wrap {
     margin-top: 1rem;

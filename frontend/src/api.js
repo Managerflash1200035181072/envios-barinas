@@ -168,6 +168,10 @@ export const api = {
     return peticion(`/envios/${id}/`, { method: 'DELETE' })
   },
 
+  cancelarEnvio(id) {
+    return peticion(`/envios/${id}/cancelar/`, { method: 'POST' })
+  },
+
   cambiarEstado(id, estado, comentario = '') {
     return peticion(`/envios/${id}/estado/`, {
       method: 'POST',
